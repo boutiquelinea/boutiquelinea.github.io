@@ -125,7 +125,7 @@ function renderDetail(p,imgs,longDesc){
  $("#pmBody").innerHTML=(imgs.length?`<img id="pmMain" src="${esc(imgs[0])}" alt="" style="width:100%;max-height:60dvh;object-fit:cover;background:#fff">`:"")+(imgs.length>1?`<div class="thumbs">${imgs.map((u,i)=>`<img data-thumb="${esc(u)}" src="${esc(u)}" alt=""${i?"":' class="on"'}>`).join("")}</div>`:"")+`<div class="price pcol" style="align-items:flex-start;font-size:18px;margin:12px 0">${priceHtml(p)}</div><p>${esc(longDesc||ds(p)).replace(/\n/g,"<br>")}</p>${p.details?`<p style="color:var(--muted)">${esc(p.details)}</p>`:""}`+(p.stock<=0?'<button class="smallbtn" disabled>'+T("ÉPUISÉ")+'</button>':`<button class="btn" data-buy="${esc(p.id)}"${p.price<=0?" disabled":""}>${T("JE LE VEUX MAINTENANT")}</button>`);
 }
 async function openProduct(id){
- const p=PRODUCTS.find(x=>x.id===id);if(!p)return;
+ const p=PRODUCTS.find(x=>x.id===id);if(!p)return;logEvent("product",id);
  renderDetail(p,p.image?[p.image]:[],"");$("#productModal").classList.add("open");
  try{const r=await fetch(CONFIG.supabaseUrl+"/rest/v1/products?id=eq."+encodeURIComponent(id)+"&select=gallery,long_description,long_description_ar",{headers:{apikey:CONFIG.supabaseKey}});const d=(await r.json())[0];if(d){renderDetail(p,[p.image].concat(Array.isArray(d.gallery)?d.gallery:[]).filter(Boolean),(lang==="ar"&&d.long_description_ar)||d.long_description||"")}}catch(ex){}
 }
@@ -218,6 +218,10 @@ $("#ideaForm").addEventListener("submit",async e=>{
  }catch(ex){err.textContent=ex.message;err.style.display="block"}finally{btn.disabled=false;btn.textContent=lab}
 });
 
+/* ---------- Statistiques anonymes ---------- */
+const isAdminDev=(()=>{try{return localStorage.getItem("linea_admin")==="1"}catch(e){return false}})();
+function logEvent(kind,pid){if(isAdminDev)return;try{sb("rpc/log_event",{method:"POST",keepalive:true,body:JSON.stringify({p_kind:kind,p_device:dev,p_product:pid||null})}).catch(()=>{})}catch(e){}}
+logEvent("visit");
 renderCart();$("#langBtn").addEventListener("click",()=>{lang=lang==="ar"?"fr":"ar";try{localStorage.setItem("linea_lang",lang)}catch(e){}applyLang()});applyLang();
 loadProducts().then(()=>renderProducts());
 </script>

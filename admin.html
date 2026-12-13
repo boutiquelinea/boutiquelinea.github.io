@@ -95,6 +95,7 @@ textarea{min-height:80px;resize:vertical}
   <div class="topbar"><b>LINÉA ADMIN</b><button id="logoutBtn">Déconnexion</button></div>
   <div class="tabs">
     <button class="tab active" data-tab="products">Produits</button>
+    <button class="tab" data-tab="stats">Stats</button>
     <button class="tab" data-tab="ideas">Atelier <span class="badge hidden" id="ideasBadge">0</span></button>
     <button class="tab" data-tab="orders">Commandes <span class="badge hidden" id="pendingBadge">0</span></button>
   </div>
@@ -102,6 +103,10 @@ textarea{min-height:80px;resize:vertical}
     <section id="productsTab">
       <div class="row"><h2>Mes produits</h2><button class="btn small" id="newProduct">+ Nouveau</button></div>
       <div id="productsList"></div>
+    </section>
+    <section id="statsTab" class="hidden">
+      <div class="row"><h2>Statistiques</h2><button class="btn small outline" id="refreshStats">Actualiser</button></div>
+      <div id="statsBox"></div>
     </section>
     <section id="ideasTab" class="hidden">
       <div class="row"><h2>Atelier LINÉA</h2><button class="btn small outline" id="refreshIdeas">Actualiser</button></div>
@@ -221,12 +226,13 @@ async function showApp(){
   // Vérifie que le compte est bien administrateur
   const me=await api("admin_users?select=user_id");
   if(!me||!me.length){clearSession();showLogin();const e=$("#loginErr");e.textContent="Ce compte n'est pas administrateur.";e.style.display="block";return}
+  try{localStorage.setItem("linea_admin","1")}catch(e){}
   $("#loginView").classList.add("hidden");$("#appView").classList.remove("hidden");
-  await Promise.all([loadProducts(),loadOrders(),loadIdeas()]);
+  await Promise.all([loadProducts(),loadOrders(),loadIdeas(),loadStats()]);
 }
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
-  ["products","orders","ideas"].forEach(n=>$("#"+n+"Tab").classList.toggle("hidden",b.dataset.tab!==n));
+  ["products","orders","ideas","stats"].forEach(n=>$("#"+n+"Tab").classList.toggle("hidden",b.dataset.tab!==n));
 }));
 
 /* ---------- Connexion ---------- */
@@ -412,6 +418,20 @@ function renderIdeas(){
 $("#ideasList").addEventListener("change",async e=>{const s=e.target.closest("[data-idea]");if(!s)return;try{await api("ideas?id=eq."+encodeURIComponent(s.dataset.idea),{method:"PATCH",body:{status:s.value}});toast("Statut mis à jour ✓");await loadIdeas()}catch(ex){toast(ex.message);await loadIdeas()}});
 $("#ideasList").addEventListener("click",async e=>{const b=e.target.closest("[data-ideadel]");if(!b)return;if(!confirm("Supprimer définitivement cette idée ?"))return;try{await api("ideas?id=eq."+encodeURIComponent(b.dataset.ideadel),{method:"DELETE"});toast("Idée supprimée");await loadIdeas()}catch(ex){toast(ex.message)}});
 $("#refreshIdeas").addEventListener("click",async()=>{await loadIdeas();toast("Idées actualisées")});
+
+/* ---------- Statistiques ---------- */
+async function loadStats(){try{renderStats(await api("rpc/get_stats",{method:"POST",body:{}}))}catch(ex){$("#statsBox").innerHTML='<div class="empty">'+esc(ex.message)+'</div>'}}
+function renderStats(d){
+  const mx=Math.max(1,...d.by_day.map(x=>x.visits));
+  const conv=d.week_devices?Math.round(100*d.orders_week/d.week_devices):0;
+  const card=(t,a,b)=>`<div class="card" style="text-align:center;flex:1;min-width:130px"><small style="color:var(--muted)">${t}</small><div style="font:600 28px Georgia,serif;color:var(--teal)">${a}</div><small>${b}</small></div>`;
+  $("#statsBox").innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap">${card("Aujourd'hui",d.today,d.today_devices+" appareils")}${card("7 derniers jours",d.week,d.week_devices+" appareils")}${card("Total",d.total,d.devices_total+" appareils")}</div>
+  <div class="card"><b>Visites des 14 derniers jours</b><div style="display:flex;align-items:flex-end;gap:4px;height:112px;margin-top:10px">${d.by_day.map(x=>`<div style="flex:1;text-align:center"><div title="${x.visits}" style="background:var(--teal);height:${Math.round(90*x.visits/mx)}px;min-height:2px"></div><small style="font-size:9px">${esc(String(x.d).slice(0,2))}</small></div>`).join("")}</div></div>
+  <div class="card"><b>Produits les plus ouverts</b>${d.top_products.length?d.top_products.map(p=>`<div class="oline" style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${p.opens}</b></div>`).join(""):'<div class="oline">Pas encore de données.</div>'}</div>
+  <div class="card"><b>Commandes</b><div class="oline">${d.orders_week} cette semaine · ${d.orders_total} au total (hors annulées)</div><div class="oline">Environ ${conv} % des visiteurs de la semaine ont commandé.</div></div>
+  <small style="color:var(--muted)">Estimations : un appareil = un visiteur. Tes propres visites ne sont pas comptées.</small>`;
+}
+$("#refreshStats").addEventListener("click",async()=>{await loadStats();toast("Statistiques actualisées")});
 
 /* ---------- Démarrage ---------- */
 (async function init(){
