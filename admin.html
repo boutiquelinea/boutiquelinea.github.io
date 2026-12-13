@@ -382,7 +382,7 @@ function renderOrders(){
       <div class="oline">${esc(o.wilaya)}, ${esc(o.commune)}${o.address?" — "+esc(o.address):""}</div>
       ${o.note?`<div class="oline"><i>« ${esc(o.note)} »</i></div>`:""}
       <div class="oitems">${items||"<div>—</div>"}</div>
-      <div class="ototal"><span>Total produits</span><span>${money(o.total)}</span></div>
+      ${o.discount>0?`<div class="oline" style="color:var(--green)">${o.is_pack?"PACK · ":""}Remise : −${money(o.discount)}</div>`:""}<div class="ototal"><span>Total produits</span><span>${money(o.total)}</span></div>
       <div class="links"><a href="tel:${esc(o.phone.replace(/\s/g,""))}">Appeler</a><a href="https://wa.me/${waNumber(o.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>
       <label>Statut : <span class="st-${o.status}">${STATUS[o.status]||o.status}</span></label>
       <select data-order="${esc(o.id)}">${opts}</select>
