@@ -95,12 +95,17 @@ textarea{min-height:80px;resize:vertical}
   <div class="topbar"><b>LINÉA ADMIN</b><button id="logoutBtn">Déconnexion</button></div>
   <div class="tabs">
     <button class="tab active" data-tab="products">Produits</button>
+    <button class="tab" data-tab="ideas">Atelier <span class="badge hidden" id="ideasBadge">0</span></button>
     <button class="tab" data-tab="orders">Commandes <span class="badge hidden" id="pendingBadge">0</span></button>
   </div>
   <div class="wrap">
     <section id="productsTab">
       <div class="row"><h2>Mes produits</h2><button class="btn small" id="newProduct">+ Nouveau</button></div>
       <div id="productsList"></div>
+    </section>
+    <section id="ideasTab" class="hidden">
+      <div class="row"><h2>Atelier LINÉA</h2><button class="btn small outline" id="refreshIdeas">Actualiser</button></div>
+      <div id="ideasList"></div>
     </section>
     <section id="ordersTab" class="hidden">
       <div class="row"><h2>Commandes</h2><button class="btn small outline" id="refreshOrders">Actualiser</button></div>
@@ -217,12 +222,11 @@ async function showApp(){
   const me=await api("admin_users?select=user_id");
   if(!me||!me.length){clearSession();showLogin();const e=$("#loginErr");e.textContent="Ce compte n'est pas administrateur.";e.style.display="block";return}
   $("#loginView").classList.add("hidden");$("#appView").classList.remove("hidden");
-  await Promise.all([loadProducts(),loadOrders()]);
+  await Promise.all([loadProducts(),loadOrders(),loadIdeas()]);
 }
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
-  $("#productsTab").classList.toggle("hidden",b.dataset.tab!=="products");
-  $("#ordersTab").classList.toggle("hidden",b.dataset.tab!=="orders");
+  ["products","orders","ideas"].forEach(n=>$("#"+n+"Tab").classList.toggle("hidden",b.dataset.tab!==n));
 }));
 
 /* ---------- Connexion ---------- */
@@ -394,6 +398,20 @@ $("#ordersList").addEventListener("change",async e=>{
   }catch(ex){toast(ex.message);await loadOrders()}
 });
 $("#refreshOrders").addEventListener("click",async()=>{await loadOrders();toast("Commandes actualisées")});
+
+/* ---------- Atelier ---------- */
+let ideas=[];
+const IST={pending:"En attente",approved:"Publiée",chosen:"Choisie cette semaine"};
+async function loadIdeas(){try{ideas=await api("ideas?select=*&order=created_at.desc&limit=200");renderIdeas()}catch(ex){$("#ideasList").innerHTML='<div class="empty">'+esc(ex.message)+'</div>'}}
+function renderIdeas(){
+  const n=ideas.filter(i=>i.status==="pending").length,bd=$("#ideasBadge");bd.textContent=n;bd.classList.toggle("hidden",!n);
+  const el=$("#ideasList");
+  if(!ideas.length){el.innerHTML='<div class="empty">Aucune idée proposée pour l\'instant.</div>';return}
+  el.innerHTML=ideas.map(i=>`<div class="card"><div class="ohead"><b>${esc(i.first_name)}</b><small>♥ ${i.likes} · ${new Date(i.created_at).toLocaleDateString("fr-FR")}</small></div>${i.phone?`<div class="oline"><a href="tel:${esc(i.phone.replace(/\s/g,""))}">${esc(i.phone)}</a></div>`:""}<div class="oline">${esc(i.description).replace(/\n/g,"<br>")}</div><div style="display:flex;gap:8px;flex-wrap:wrap">${(i.photos||[]).map(u=>`<img src="${esc(u)}" style="width:96px;height:96px;object-fit:cover;border-radius:8px" alt="">`).join("")}</div><label>Statut</label><select data-idea="${esc(i.id)}">${Object.keys(IST).map(k=>`<option value="${k}"${k===i.status?" selected":""}>${IST[k]}</option>`).join("")}</select><button class="btn danger small" style="margin-top:12px" data-ideadel="${esc(i.id)}">Supprimer</button></div>`).join("");
+}
+$("#ideasList").addEventListener("change",async e=>{const s=e.target.closest("[data-idea]");if(!s)return;try{await api("ideas?id=eq."+encodeURIComponent(s.dataset.idea),{method:"PATCH",body:{status:s.value}});toast("Statut mis à jour ✓");await loadIdeas()}catch(ex){toast(ex.message);await loadIdeas()}});
+$("#ideasList").addEventListener("click",async e=>{const b=e.target.closest("[data-ideadel]");if(!b)return;if(!confirm("Supprimer définitivement cette idée ?"))return;try{await api("ideas?id=eq."+encodeURIComponent(b.dataset.ideadel),{method:"DELETE"});toast("Idée supprimée");await loadIdeas()}catch(ex){toast(ex.message)}});
+$("#refreshIdeas").addEventListener("click",async()=>{await loadIdeas();toast("Idées actualisées")});
 
 /* ---------- Démarrage ---------- */
 (async function init(){
